@@ -20,7 +20,7 @@ from .config import BattleSettings
 from .sim.protocol import BattleResult, BattleSpec, RobotRound, RoundResult
 from .sim.pool import RunnerPool
 from .stats import mean_ci, wilson
-from .telemetry.schema import Decision, TelemetryError, check_sequence, parse_line
+from .telemetry.schema import Decision, Note, TelemetryError, check_sequence, parse_line
 
 PROBE = "rcai.Probe"
 SAMPLES = ["sample.Walls", "sample.SpinBot", "sample.Crazy", "sample.Tracker", "sample.RamFire", "sample.Fire",
@@ -199,6 +199,9 @@ def telemetry_report(results: list[BattleResult], robot: str = PROBE) -> dict[st
     rounds = lines = bad_lines = bad_rounds = 0
     every_turn = gaps_from_skipped = missing_total = skipped_total = 0
     problems: list[str] = []
+    timed_decisions = 0
+    time_sum_us = 0.0
+    time_max_us = 0
 
     def problem(text: str) -> None:
         if len(problems) < 20:
@@ -221,6 +224,11 @@ def telemetry_report(results: list[BattleResult], robot: str = PROBE) -> dict[st
                 continue
             if isinstance(item, Decision):
                 per_round[(rnd, idx)].append(item)
+            elif isinstance(item, Note) and item.kind == "S" and "mean_us" in item.info:
+                n = int(item.info.get("decisions", 0))
+                timed_decisions += n
+                time_sum_us += n * float(item.info["mean_us"])
+                time_max_us = max(time_max_us, int(item.info.get("max_us", 0)))
         for rr in res.rounds:
             for r in rr.robots:
                 if r.index not in mine:
@@ -248,6 +256,9 @@ def telemetry_report(results: list[BattleResult], robot: str = PROBE) -> dict[st
             "rounds_with_gaps_only_at_skipped_turns": gaps_from_skipped,
             "rounds_with_unexplained_gaps": bad_rounds,
             "turns_without_decision": missing_total, "skipped_turns": skipped_total,
+            # time the robot spent per decision, measured by the robot itself (S lines)
+            "decision_us_mean": round(time_sum_us / timed_decisions, 1) if timed_decisions else None,
+            "decision_us_max": time_max_us if timed_decisions else None,
             "problems": problems,
             "passed": rounds > 0 and bad_lines == 0 and bad_rounds == 0}
 
@@ -316,16 +327,21 @@ def checks(pool: RunnerPool, course: list[str], battle: BattleSettings, *, min_r
 
 
 def speed(make_pool: Callable[[int], RunnerPool], worker_counts: list[int], course: list[str],
-          battle: BattleSettings, *, duel_battles: int = 48, melee_battles: int = 16, log: Log = print) -> list[dict]:
-    """Rounds per second for each worker count, on two fixed workloads with the probe and telemetry on."""
+          battle: BattleSettings, *, duel_battles: int = 48, melee_battles: int = 16, per_worker: int = 3,
+          log: Log = print) -> list[dict]:
+    """Rounds per second for each worker count, on two workloads with the probe and telemetry on: 1v1 against
+    ObiWanCleanobi, and class-style melees. Every count runs the same first battles; with many workers there are
+    more (at least `per_worker` each), so the last battles do not leave most workers idle."""
     rows = []
     me = "hansolo.ObiWanCleanobi"
     for workload in ("duel", "class_melee"):
-        if workload == "duel":
-            specs = [spec([PROBE, me], battle, 7000 + k, workload, scores=True) for k in range(duel_battles)]
-        else:
-            specs = [spec([PROBE] + course, battle, 8000 + k, workload, scores=True) for k in range(melee_battles)]
         for w in worker_counts:
+            if workload == "duel":
+                specs = [spec([PROBE, me], battle, 7000 + k, workload, scores=True)
+                         for k in range(max(duel_battles, per_worker * w))]
+            else:
+                specs = [spec([PROBE] + course, battle, 8000 + k, workload, scores=True)
+                         for k in range(max(melee_battles, per_worker * w))]
             with make_pool(w) as pool:
                 pool.run_all([spec([PROBE, "sample.Walls"], battle, 1, "warmup", rounds=1) for _ in range(w)])
                 parsed = [0]
@@ -337,7 +353,7 @@ def speed(make_pool: Callable[[int], RunnerPool], worker_counts: list[int], cour
                             parsed[0] += 1
 
                 t0 = time.monotonic()
-                results = pool.run_all([BattleSpec(**{**s.__dict__, "id": ""}) for s in specs], on_event=count_lines)
+                results = pool.run_all(specs, on_event=count_lines)
                 sec = time.monotonic() - t0
             n_rounds = sum(len(r.rounds) for r in results)
             turns = sum(r.turns for r in results)
@@ -377,11 +393,18 @@ def _table(rows: list[dict[str, Any]], columns: list[tuple[str, str]]) -> str:
     return "\n".join([head, sep, *body])
 
 
+def _short_names(rows: list[dict[str, Any]], key: str) -> list[dict[str, Any]]:
+    """Class names only in the Markdown tables (the JSON keeps package.Class): shorter, and the package names of
+    classmates' robots stay out of documents that may be shared."""
+    return [{**r, key: short(r[key])} for r in rows]
+
+
 def markdown(summary: dict[str, Any]) -> str:
     env = summary.get("environment", {})
+    cores = (f"{env['performance_cores']} performance + {env.get('efficiency_cores', '?')} efficiency cores"
+             if env.get("performance_cores") else f"{env.get('cpus')} CPUs")
     out = ["# Benchmark results", "",
-           f"Machine: {env.get('cpu') or env.get('machine')} ({env.get('performance_cores', '?')} performance + "
-           f"{env.get('efficiency_cores', '?')} efficiency cores), {env.get('platform')}",
+           f"Machine: {env.get('cpu') or env.get('machine')} ({cores}), {env.get('platform')}",
            f"Robocode {env.get('robocode')} on Java {env.get('java')}, CPU constant {env.get('cpu_constant_ns')} ns, "
            f"{env.get('workers')} workers", ""]
     if "checks" in summary:
@@ -395,6 +418,8 @@ def markdown(summary: dict[str, Any]) -> str:
                 f"died or the round was decided, {t['rounds_with_gaps_only_at_skipped_turns']} miss only turns "
                 f"Robocode skipped ({t['skipped_turns']} skipped turns), {t['rounds_with_unexplained_gaps']} have "
                 f"other gaps, {t['unparseable_lines']} lines did not parse: {'passed' if t['passed'] else 'FAILED'}",
+                f"- Decision time of the probe, measured inside the robot: {t['decision_us_mean']} µs on average, "
+                f"{t['decision_us_max']} µs at most (Robocode allows {env.get('cpu_constant_ns')} ns per turn)",
                 f"- Determinism (probe and sample robots, same seed twice, one worker): "
                 f"{sum(v['same'] for v in d['probe_and_samples'].values())} of {len(d['probe_and_samples'])} "
                 f"identical: {'passed' if d['passed'] else 'FAILED'}",
@@ -412,10 +437,10 @@ def markdown(summary: dict[str, Any]) -> str:
         out += ["## Baseline", "",
                 f"{b['battles']} battles, {b['rounds']} rounds in {b['seconds']} s, {b['failed']} failed.", "",
                 f"### Class melee ({len(b['class_melee_robots'])} robots, 6 rounds per battle)", "",
-                _table(b["class_melee"], cols), "",
-                "### Melee with the sample robots", "", _table(b["sample_melee"], cols), "",
+                _table(_short_names(b["class_melee"], "robot"), cols), "",
+                "### Melee with the sample robots", "", _table(_short_names(b["sample_melee"], "robot"), cols), "",
                 f"### 1v1: {short(b['me'])} against each opponent", "",
-                _table(b["duels"], [("opponent", "Opponent"), ("rounds", "Rounds"), ("round_win_rate", "Rounds won"),
+                _table(_short_names(b["duels"], "opponent"), [("opponent", "Opponent"), ("rounds", "Rounds"), ("round_win_rate", "Rounds won"),
                                     ("round_win_ci95", "95% CI"), ("battle_win_rate", "Battles won"),
                                     ("mean_score_share", "Score share")]), ""]
     if "speed" in summary:
