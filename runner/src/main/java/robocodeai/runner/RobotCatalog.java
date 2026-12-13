@@ -2,6 +2,7 @@ package robocodeai.runner;
 
 import robocode.control.RobotSpecification;
 
+import java.io.File;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,15 +44,23 @@ final class RobotCatalog {
         this.entries = entries;
     }
 
-    static RobotCatalog of(RobotSpecification[] specs) {
+    /**
+     * @param robotsDir the robots folder, to tell teams (a .team file) from robots; getTeamId() is not
+     *                  usable for that, it returns the robot's own name for every robot.
+     */
+    static RobotCatalog of(RobotSpecification[] specs, File robotsDir) {
         List<Entry> list = new ArrayList<>();
         for (RobotSpecification s : specs) {
             String version = s.getVersion();
             if (version != null && version.isEmpty()) {
                 version = null;
             }
-            list.add(new Entry(s.getNameAndVersion(), s.getClassName(), version,
-                    s.getJarFile() == null ? null : s.getJarFile().getName(), s.getTeamId() != null, s));
+            // getJarFile() is the class path root: the robots folder for loose class files, else the jar.
+            File root = s.getJarFile();
+            String jar = root != null && root.getName().endsWith(".jar") ? root.getName() : null;
+            boolean team = s.getClassName() != null
+                    && new File(robotsDir, s.getClassName().replace('.', '/') + ".team").isFile();
+            list.add(new Entry(s.getNameAndVersion(), s.getClassName(), version, jar, team, s));
         }
         return new RobotCatalog(list);
     }

@@ -31,6 +31,7 @@ class BattleRequestTest {
         assertEquals("RCAI", r.telemetryPrefix);
         assertFalse(r.scores);
         assertEquals(0, r.snapshotEvery);
+        assertFalse(r.freshData);
     }
 
     @Test
@@ -38,7 +39,7 @@ class BattleRequestTest {
         BattleRequest r = parse("{\"cmd\":\"battle\",\"id\":\"b7\",\"robots\":[\"a.A\",\"b.B\",\"a.A\"],\"rounds\":10,"
                 + "\"field\":[800,600],\"seed\":-5,\"gun_cooling\":0.2,\"inactivity\":0,\"sentry_border\":50,"
                 + "\"hide_names\":true,\"telemetry_prefix\":null,\"scores\":true,\"snapshot_every\":5,"
-                + "\"robot_output\":3,\"turn_delay_ms\":20,"
+                + "\"robot_output\":3,\"turn_delay_ms\":20,\"fresh_data\":true,"
                 + "\"files\":[{\"path\":\"rcai/Probe.data/w.bin\",\"base64\":\"aGk=\"}]}");
         assertEquals("b7", r.id);
         assertEquals(3, r.robots.size());
@@ -53,6 +54,7 @@ class BattleRequestTest {
         assertEquals(5, r.snapshotEvery);
         assertEquals(3, r.robotOutput);
         assertEquals(20, r.turnDelayMs);
+        assertTrue(r.freshData);
         assertEquals("rcai/Probe.data/w.bin", r.files.get(0).path);
         assertEquals("hi", new String(r.files.get(0).bytes, StandardCharsets.UTF_8));
     }

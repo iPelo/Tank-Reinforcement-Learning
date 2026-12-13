@@ -13,7 +13,8 @@ final class BattleRequest {
 
     static final Set<String> KEYS = new HashSet<>(Arrays.asList(
             "cmd", "id", "robots", "rounds", "field", "seed", "gun_cooling", "inactivity", "sentry_border",
-            "hide_names", "telemetry_prefix", "scores", "snapshot_every", "robot_output", "turn_delay_ms", "files"));
+            "hide_names", "telemetry_prefix", "scores", "snapshot_every", "robot_output", "turn_delay_ms", "files",
+            "fresh_data"));
 
     /** A file to write under the robots folder before the battle, e.g. fresh network weights. */
     static final class FileWrite {
@@ -42,6 +43,7 @@ final class BattleRequest {
     int robotOutput;                // forward at most this many other robot output lines per battle
     int turnDelayMs;                // slow the battle down for watching; 0: full speed
     List<FileWrite> files = new ArrayList<>();
+    boolean freshData;              // delete the robots' data folders first, as on a fresh install
 
     static BattleRequest from(Map<String, Object> m) {
         for (String k : m.keySet()) {
@@ -93,6 +95,7 @@ final class BattleRequest {
         r.snapshotEvery = (int) integer(m, "snapshot_every", 0, 0, 1_000_000);
         r.robotOutput = (int) integer(m, "robot_output", 0, 0, 1_000_000);
         r.turnDelayMs = (int) integer(m, "turn_delay_ms", 0, 0, 10_000);
+        r.freshData = bool(m, "fresh_data", r.freshData);
         Object files = m.get("files");
         if (files != null) {
             if (!(files instanceof List)) {

@@ -10,11 +10,16 @@ import java.io.File;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -77,7 +82,7 @@ public final class Main {
         try {
             engine = new RobocodeEngine(home);
             engine.setVisible(false);
-            catalog = RobotCatalog.of(engine.getLocalRepository());
+            catalog = loadCatalog();
         } catch (Throwable t) {
             out.event(new Json.Obj().put("type", "fatal").put("text", "Robocode did not start: " + t).done());
             System.exit(2);
@@ -119,7 +124,7 @@ public final class Main {
                 if (name.equals("ping")) {
                     out.event("{\"type\":\"pong\"}");
                 } else if (name.equals("list")) {
-                    catalog = RobotCatalog.of(engine.getLocalRepository());
+                    catalog = loadCatalog();
                     listRobots();
                 } else if (name.equals("battle")) {
                     battle(cmd);
@@ -192,6 +197,9 @@ public final class Main {
         try {
             req = BattleRequest.from(cmd);
             robots = resolve(req.robots);
+            if (req.freshData) {
+                deleteDataFolders(robots);
+            }
             writeFiles(req.files);
         } catch (Exception ex) {
             out.event(new Json.Obj().put("type", "battle_finished").put("id", id).put("aborted", true)
@@ -231,6 +239,10 @@ public final class Main {
         session.finish(System.nanoTime() - b0);
     }
 
+    private RobotCatalog loadCatalog() {
+        return RobotCatalog.of(engine.getLocalRepository(), new File(home, "robots"));
+    }
+
     private RobotSpecification[] resolve(List<String> names) {
         RobotSpecification[] specs = new RobotSpecification[names.size()];
         for (int i = 0; i < specs.length; i++) {
@@ -238,12 +250,50 @@ public final class Main {
             try {
                 e = catalog.resolve(names.get(i));
             } catch (IllegalArgumentException notFound) {
-                catalog = RobotCatalog.of(engine.getLocalRepository()); // the robots folder may have changed
+                catalog = loadCatalog(); // the robots folder may have changed
                 e = catalog.resolve(names.get(i));
             }
             specs[i] = e.spec;
         }
         return specs;
+    }
+
+    /**
+     * Deletes the data folders of these robots, so robots that save what they learn between battles (RoboDuel
+     * keeps movestats.txt, for example) start as they would on a fresh install. Robocode keeps a robot's files in
+     * robots/&lt;package&gt;/&lt;Name&gt;.data, or in robots/.data/&lt;package&gt;/&lt;Name&gt;.data for robots in jars
+     * (it copies a jar's own data files there again when the robot starts).
+     */
+    private void deleteDataFolders(RobotSpecification[] robots) throws IOException {
+        Path robotsDir = new File(home, "robots").getCanonicalFile().toPath();
+        for (RobotSpecification r : robots) {
+            String rel = r.getClassName().replace('.', File.separatorChar) + ".data";
+            for (Path dir : new Path[] {robotsDir.resolve(rel), robotsDir.resolve(".data").resolve(rel)}) {
+                Path d = dir.normalize();
+                if (d.startsWith(robotsDir) && !d.equals(robotsDir) && Files.isDirectory(d, LinkOption.NOFOLLOW_LINKS)) {
+                    deleteTree(d);
+                }
+            }
+        }
+    }
+
+    private static void deleteTree(Path dir) throws IOException {
+        Files.walkFileTree(dir, new SimpleFileVisitor<Path>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                Files.delete(file);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path d, IOException ex) throws IOException {
+                if (ex != null) {
+                    throw ex;
+                }
+                Files.delete(d);
+                return FileVisitResult.CONTINUE;
+            }
+        });
     }
 
     private void writeFiles(List<BattleRequest.FileWrite> files) throws Exception {
