@@ -1,44 +1,23 @@
 # Python
 __pycache__/
 *.py[cod]
-*$py.class
+*.egg-info/
+.pytest_cache/
 
 # Virtual environments
-.venv/
-venv/
-env/
-ENV/
+/.venv/
+/venv/
 
-# PyCharm / IntelliJ
+# Editors / OS
 .idea/
 *.iml
-
-# OS
 .DS_Store
 Thumbs.db
 
-# Build / packaging
-build/
-dist/
-*.egg-info/
-.eggs/
+# Downloaded Tank Royale server, GUI and sample bots (python -m tankrl setup)
+/tools/
 
-# Test / coverage
-.pytest_cache/
-.coverage
-htmlcov/
-.coverage.*
-coverage.xml
-
-# Logs / runs / artifacts
-runs/
-models/
-media/
+# Training output
+/models/
+/logs/
 *.log
-
-# Jupyter
-.ipynb_checkpoints/
-
-# Pygame / misc
-*.mp4
-*.gif
