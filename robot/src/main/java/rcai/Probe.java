@@ -1,5 +1,6 @@
 package rcai;
 
+import rcai.telemetry.Telemetry;
 import robocode.AdvancedRobot;
 import robocode.DeathEvent;
 import robocode.RobotDeathEvent;

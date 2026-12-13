@@ -15,7 +15,7 @@ Python (trainer)  --stdin: commands-->   battle runner (Java, Control API)  --> 
 ```
 
 Code: `runner/src/main/java/robocodeai/runner/` (Java), `robocode_ai/sim/` (Python client),
-`robot/src/main/java/rcai/Telemetry.java` and `robocode_ai/telemetry/schema.py` (telemetry).
+`robot/src/main/java/rcai/telemetry/Telemetry.java` and `robocode_ai/telemetry/schema.py` (telemetry).
 
 ## Starting a runner
 
