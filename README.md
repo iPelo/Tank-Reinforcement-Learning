@@ -11,9 +11,11 @@ hand-written modules carry it out.
 
 ## Status
 
-Milestone 1 of 12 is in place: Python runs real Robocode battles in parallel, every decision of the robot
-reaches Python, and benchmarks measure speed and how the known robots do against each other
-([results](docs/benchmarks/)). The learning robot comes next.
+Milestones 1 and 2 of 12 are in place. Python runs real Robocode battles in parallel, every decision of the robot
+reaches Python, and benchmarks measure speed and how the known robots do against each other. The AI robot,
+`rcai.AIBot`, has its sensors, observation, telemetry and ObiWanCleanobi's movement and gun modules; a fixed rule
+picks its strategy for now, and with it AIBot plays as well as ObiWanCleanobi ([robot](docs/aibot.md),
+[results](docs/benchmarks/)). The network in Java comes next.
 
 | # | Milestone | # | Milestone | # | Milestone |
 |---|---|---|---|---|---|
@@ -52,6 +54,7 @@ python -m robocode_ai robots                                   # robots the trai
 python -m robocode_ai battle rcai.Probe sample.Walls hansolo.ObiWanCleanobi --seed 5
 python -m robocode_ai benchmark all                            # checks, baseline and speed
 python -m robocode_ai benchmark checks                         # or one part: checks, baseline, speed
+python -m robocode_ai benchmark skeleton                       # Milestone 2: AIBot checked and compared
 ```
 
 Benchmark results go to `data/benchmarks/<date-time>/` (JSON, plus `summary.md`).
@@ -69,14 +72,14 @@ Benchmark results go to `data/benchmarks/<date-time>/` (JSON, plus `summary.md`)
 
 | Folder | What |
 |---|---|
-| `robot/` | the Robocode robots, package `rcai` (Java 11, only the Robocode API). `rcai.Probe` is the Milestone 1 test robot |
+| `robot/` | the Robocode robots, package `rcai` (Java 11, only the Robocode API): `rcai.AIBot`, the AI robot ([how it works](docs/aibot.md)), and `rcai.Probe`, the Milestone 1 test robot |
 | `runner/` | the battle runner: runs battles for Python through Robocode's Control API ([protocol](docs/protocol-v1.md)) |
 | `robocode_ai/sim/` | Python side of the runner: finding Java, the training install, runners and worker pools |
 | `robocode_ai/telemetry/` | the RCAI1 telemetry lines the robot prints |
 | `robocode_ai/ai/`, `robocode_ai/training/` | the network and PPO |
-| `robocode_ai/benchmark.py` | Milestone 1 benchmarks |
-| `config/` | `default.toml` (course settings) and your `local.toml` (paths, not in git) |
-| `docs/` | protocol and benchmark results |
+| `robocode_ai/benchmark.py` | benchmarks (Milestones 1 and 2) |
+| `config/` | `default.toml` (course settings), your `local.toml` (paths, not in git), and `features/`: the observation specs shared by the robot and Python |
+| `docs/` | protocol, the robot, and benchmark results |
 
 Not in git: `.robocode/`, `.robocode-workers/`, `data/`, `models/`, `logs/`, `config/local.toml`.
 

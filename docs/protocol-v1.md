@@ -149,6 +149,12 @@ RCAI1|S|round|time|info                                             summary, onc
 `-` means empty. No field may contain `|` or a line break. The S line's `event=` says which Robocode event printed
 it (`death`, `round_end` or `win`), not who won: placings come from the runner's `round_ended`.
 
+A robot that does not decide every turn says so in its I line: `interval=4` (rcai.AIBot) means a decision at turns
+0, 4, 8, ...; the telemetry check then expects one every 4 turns. Its S line reports the time it spent per turn
+(`turns=`, `mean_us`, `max_us`, and `p99_us`, the time 99 % of the round's turns stayed under); without `turns=`
+(rcai.Probe) the times are per decision. Observation specs other than probe-v1 are described in
+`config/features/<spec>.json`, which Python loads; [aibot.md](aibot.md) describes aibot-v1.
+
 Example from a real battle (rcai.Probe against two sample robots, observation shortened):
 
 ```
