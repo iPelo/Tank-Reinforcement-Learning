@@ -3,18 +3,25 @@
   setup      build the Java parts, install Robocode for training, copy the robots, make worker copies
   robots     list the robots the training install can load
   battle     run one battle and print the results
+  benchmark  Milestone 1 benchmarks: baseline, speed, checks or all (results in data/benchmarks/)
 """
 from __future__ import annotations
 
 import argparse
+import json
+import os
+import platform
+import subprocess
 import sys
 import time
+from pathlib import Path
 
-from . import config
-from .paths import LOGS_DIR
+from . import benchmark, config
+from .paths import DATA_DIR, LOGS_DIR
 from .sim.install import (Layout, build_java, default_workers, import_opponents, install_own_robots,
                           install_robocode, make_worker_homes)
 from .sim.java import JavaNotFound, find_java
+from .sim.pool import RunnerPool
 from .sim.protocol import BattleSpec
 from .sim.runner import Runner, RunnerError
 from .telemetry.schema import Decision, parse_line
@@ -124,6 +131,73 @@ def cmd_battle(args) -> int:
     return 0
 
 
+def machine_info(ready: dict) -> dict:
+    info = {"platform": platform.platform(), "machine": platform.machine(), "cpus": os.cpu_count(),
+            "python": platform.python_version(), "java": ready.get("java"), "java_home": ready.get("java_home"),
+            "robocode": ready.get("robocode"), "cpu_constant_ns": ready.get("cpu_constant_ns")}
+    if platform.system() == "Darwin":
+        for key, name in (("machdep.cpu.brand_string", "cpu"), ("hw.perflevel0.physicalcpu", "performance_cores"),
+                          ("hw.perflevel1.physicalcpu", "efficiency_cores"), ("hw.memsize", "memory_bytes")):
+            try:
+                info[name] = subprocess.run(["sysctl", "-n", key], capture_output=True, text=True).stdout.strip()
+            except OSError:
+                pass
+    return info
+
+
+def worker_counts(max_workers: int) -> list[int]:
+    counts = [c for c in (1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24) if c <= max_workers]
+    return counts if counts and counts[-1] == max_workers else counts + [max_workers]
+
+
+def cmd_benchmark(args) -> int:
+    s, java, layout = context(args)
+    robots = list_robots(s, java, layout)
+    course = course_robots(robots)
+    me = next((r for r in course if r.rstrip("*") == args.me.rstrip("*")), None)
+    if me is None:
+        log(f"{args.me} is not in the training install; course robots: {', '.join(course) or 'none'}")
+        return 1
+    n = args.workers or s.workers.count or default_workers()
+    max_workers = args.max_workers or os.cpu_count() or n
+    need = max(n, max_workers if args.suite in ("speed", "all") else n)
+    if len(layout.worker_homes()) < need:
+        log(f"Making {need} worker copies...")
+        make_worker_homes(layout, need)
+    homes = layout.worker_homes()
+    out = args.out or DATA_DIR / "benchmarks" / time.strftime("%Y%m%d-%H%M%S")
+    out.mkdir(parents=True, exist_ok=True)
+    log(f"Results go to {out}")
+
+    def make_pool(w: int) -> RunnerPool:
+        return RunnerPool(homes[:w], java, layout.runner_jar, log_dir=LOGS_DIR, max_heap=s.java.max_heap)
+
+    with make_pool(1) as probe_pool:
+        env = machine_info(probe_pool.runners[0].ready)
+    env.update({"workers": n, "course_robots": course, "me": me})
+    benchmark.write_report(out, "environment", env)
+    summary: dict = {"environment": env}
+    if args.suite in ("checks", "all"):
+        with make_pool(n) as pool:
+            res, _battles = benchmark.checks(pool, course, s.battle, min_rounds=args.min_rounds, log=log)
+        benchmark.write_report(out, "checks", res)
+        summary["checks"] = res
+        log(json.dumps({k: v.get("passed") for k, v in res.items()}))
+    if args.suite in ("baseline", "all"):
+        with make_pool(n) as pool:
+            res, battles = benchmark.baseline(pool, me, course, s.battle, melee_battles=args.melee_battles,
+                                              duel_battles=args.duel_battles, log=log)
+        benchmark.write_report(out, "baseline", res, battles)
+        summary["baseline"] = res
+    if args.suite in ("speed", "all"):
+        rows = benchmark.speed(make_pool, worker_counts(max_workers), course, s.battle, log=log)
+        benchmark.write_report(out, "speed", rows)
+        summary["speed"] = rows
+    (out / "summary.md").write_text(benchmark.markdown(summary))
+    log(f"Summary: {out / 'summary.md'}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m robocode_ai", description="RobocodeAI command line")
     p.add_argument("--min-java", type=int, help="accept an older JDK than config java.min_version (testing)")
@@ -137,8 +211,17 @@ def main(argv: list[str] | None = None) -> int:
     bp.add_argument("--rounds", type=int)
     bp.add_argument("--seed", type=int, help="same seed, same battle (for robots that do not depend on timing)")
     bp.add_argument("--verbose", action="store_true", help="show Robocode's log and robot output")
+    mp = sub.add_parser("benchmark", help="Milestone 1 benchmarks (results in data/benchmarks/)")
+    mp.add_argument("suite", choices=["baseline", "speed", "checks", "all"])
+    mp.add_argument("--workers", type=int, help="parallel workers (default: one per performance core)")
+    mp.add_argument("--max-workers", type=int, help="largest worker count in the speed test (default: all cores)")
+    mp.add_argument("--me", default="hansolo.ObiWanCleanobi", help="the robot the baseline is about")
+    mp.add_argument("--melee-battles", type=int, default=30)
+    mp.add_argument("--duel-battles", type=int, default=10, help="1v1 battles against each opponent")
+    mp.add_argument("--min-rounds", type=int, default=1000, help="rounds in the unattended check")
+    mp.add_argument("--out", type=Path)
     args = p.parse_args(argv)
-    handler = {"setup": cmd_setup, "robots": cmd_robots, "battle": cmd_battle}
+    handler = {"setup": cmd_setup, "robots": cmd_robots, "battle": cmd_battle, "benchmark": cmd_benchmark}
     try:
         return handler[args.command](args)
     except (JavaNotFound, RunnerError, FileNotFoundError, RuntimeError, ValueError) as e:
