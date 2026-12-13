@@ -216,6 +216,9 @@ class Runner:
             elif kind == "system":
                 if not _ROUTINE.search(ev["text"]) and len(result.messages) < 200:
                     result.messages.append(ev["text"])
+                    result.console.append((ev["round"], ev["turn"], ev["robot"], ev["text"]))
+            elif kind == "robot_output":
+                result.console.append((ev["round"], ev["turn"], ev["robot"], ev["text"]))
             elif kind == "battle_finished" and ev.get("id") == spec.id:
                 apply_finished(result, ev)
                 if aborted_at is not None and result.error is None:

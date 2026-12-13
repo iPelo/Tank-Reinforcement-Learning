@@ -5,12 +5,16 @@ baseline  how the robots we know do against each other: class-style 6-round mele
 speed     rounds per second for 1 to N parallel workers, with telemetry on, like training will run
 checks    the Milestone 1 checks: 1,000+ rounds without errors, the same seed gives the same battle,
           and a telemetry line arrives for every turn of the test robot
+skeleton  Milestone 2: the AI robot (rcai.AIBot, fixed rule) plays full battles against every sample robot without
+          skipped turns or errors, and plays the baseline's battles in ObiWanCleanobi's seat, with the same seeds
 """
 from __future__ import annotations
 
 import collections
 import json
 import math
+import re
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,6 +27,7 @@ from .stats import mean_ci, wilson
 from .telemetry.schema import Decision, Note, TelemetryError, check_sequence, parse_line
 
 PROBE = "rcai.Probe"
+AIBOT = "rcai.AIBot"
 SAMPLES = ["sample.Walls", "sample.SpinBot", "sample.Crazy", "sample.Tracker", "sample.RamFire", "sample.Fire",
            "sample.Corners", "sample.TrackFire", "sample.VelociRobot", "sample.SittingDuck"]
 Log = Callable[[str], None]
@@ -192,16 +197,34 @@ def decided_turn(rr: RoundResult, r: RobotRound) -> int:
     return min(ends) if ends else rr.turns
 
 
+def late_turns(times: list[int], end: int, interval: int = 1) -> tuple[int, int]:
+    """For a robot that decides every `interval` turns (at 0, interval, 2 x interval, ...): the turns by which its
+    decisions in 0..end - 1 came late or are missing, and how many came too early. `times` are the decision times
+    below `end`, in order. A skipped turn delays a decision by one turn, so a robot that never misses a decision on
+    its own is late by at most the number of turns Robocode skipped. With interval 1 this is the number of turns
+    without a decision."""
+    late = early = 0
+    prev = -interval
+    for t in times:
+        gap = t - prev
+        if gap < interval:
+            early += 1
+        late += max(0, gap - interval)
+        prev = t
+    return late + max(0, end - prev - interval), early
+
+
 def telemetry_report(results: list[BattleResult], robot: str = PROBE) -> dict[str, Any]:
     """Checks every round of `robot`: every line parses, seq counts 0, 1, 2, ... without gaps or repeats, and there
-    is a decision for every turn that could still change its result (times 0 to decided_turn - 1), except for
-    turns that Robocode reports as skipped (the robot was too slow, usually because the CPU was busy)."""
+    is a decision at every decision turn that could still change its result (times 0 to decided_turn - 1), except
+    where Robocode skipped turns (the robot was too slow, usually because the CPU was busy). A robot decides every
+    turn unless its I line says otherwise (interval=k: every k turns, as rcai.AIBot)."""
     rounds = lines = bad_lines = bad_rounds = 0
     every_turn = gaps_from_skipped = missing_total = skipped_total = 0
     problems: list[str] = []
-    timed_decisions = 0
-    time_sum_us = 0.0
-    time_max_us = 0
+    timed = {"decision": [0, 0.0, 0], "turn": [0, 0.0, 0]}   # per unit: count, sum of µs, max µs
+    p99_max = 0
+    intervals_seen: set[int] = set()
 
     def problem(text: str) -> None:
         if len(problems) < 20:
@@ -212,6 +235,7 @@ def telemetry_report(results: list[BattleResult], robot: str = PROBE) -> dict[st
             continue
         mine = {i for i, n in enumerate(res.robots) if base_name(n) == robot}
         per_round: dict[tuple[int, int], list[Decision]] = collections.defaultdict(list)
+        intervals: dict[tuple[int, int], int] = {}
         for rnd, _turn, idx, line in res.telemetry:
             if idx not in mine:
                 continue
@@ -224,11 +248,17 @@ def telemetry_report(results: list[BattleResult], robot: str = PROBE) -> dict[st
                 continue
             if isinstance(item, Decision):
                 per_round[(rnd, idx)].append(item)
+            elif isinstance(item, Note) and item.kind == "I":
+                intervals[(rnd, idx)] = int(item.info.get("interval", 1))
             elif isinstance(item, Note) and item.kind == "S" and "mean_us" in item.info:
-                n = int(item.info.get("decisions", 0))
-                timed_decisions += n
-                time_sum_us += n * float(item.info["mean_us"])
-                time_max_us = max(time_max_us, int(item.info.get("max_us", 0)))
+                # times per turn if the robot says how many turns it timed (AIBot), else per decision (Probe)
+                unit = "turn" if "turns" in item.info else "decision"
+                n = int(item.info.get("turns" if unit == "turn" else "decisions", 0))
+                acc = timed[unit]
+                acc[0] += n
+                acc[1] += n * float(item.info["mean_us"])
+                acc[2] = max(acc[2], int(item.info.get("max_us", 0)))
+                p99_max = max(p99_max, int(item.info.get("p99_us", 0)))
         for rr in res.rounds:
             for r in rr.robots:
                 if r.index not in mine:
@@ -239,26 +269,38 @@ def telemetry_report(results: list[BattleResult], robot: str = PROBE) -> dict[st
                 for text in seq_problems:
                     problem(f"{res.id}: {text}")
                 end = decided_turn(rr, r)
-                missing = end - sum(1 for d in decisions if d.time < end)
+                interval = intervals.get((rr.round, r.index), 1)
+                intervals_seen.add(interval)
+                missing, early = late_turns([d.time for d in decisions if d.time < end], end, interval)
                 missing_total += missing
                 skipped_total += r.skipped_turns
-                if missing == 0 and not seq_problems:
+                if early:
+                    problem(f"{res.id} round {rr.round}: {early} decisions less than {interval} turns apart")
+                if missing == 0 and not seq_problems and not early:
                     every_turn += 1
-                elif 0 < missing <= r.skipped_turns and not seq_problems:
+                elif 0 < missing <= r.skipped_turns and not seq_problems and not early:
                     gaps_from_skipped += 1
                 else:
                     bad_rounds += 1
                     if missing:
-                        problem(f"{res.id} round {rr.round}: {missing} of turns 0..{end - 1} have no decision, "
-                                f"{r.skipped_turns} turns skipped")
+                        problem(f"{res.id} round {rr.round}: decisions in turns 0..{end - 1} are {missing} turns "
+                                f"late or missing (every {interval} turns), {r.skipped_turns} turns skipped")
+
+    def mean(acc: list) -> float | None:
+        return round(acc[1] / acc[0], 1) if acc[0] else None
+
     return {"robot": robot, "rounds": rounds, "lines": lines, "unparseable_lines": bad_lines,
+            "decision_interval": sorted(intervals_seen),
             "rounds_with_a_decision_every_turn": every_turn,
             "rounds_with_gaps_only_at_skipped_turns": gaps_from_skipped,
             "rounds_with_unexplained_gaps": bad_rounds,
             "turns_without_decision": missing_total, "skipped_turns": skipped_total,
-            # time the robot spent per decision, measured by the robot itself (S lines)
-            "decision_us_mean": round(time_sum_us / timed_decisions, 1) if timed_decisions else None,
-            "decision_us_max": time_max_us if timed_decisions else None,
+            # time the robot spent, measured by the robot itself (S lines): per decision (Probe) or per turn (AIBot)
+            "decision_us_mean": mean(timed["decision"]),
+            "decision_us_max": timed["decision"][2] if timed["decision"][0] else None,
+            "turn_us_mean": mean(timed["turn"]),
+            "turn_us_max": timed["turn"][2] if timed["turn"][0] else None,
+            "turn_us_p99": p99_max if timed["turn"][0] else None,
             "problems": problems,
             "passed": rounds > 0 and bad_lines == 0 and bad_rounds == 0}
 
@@ -368,6 +410,166 @@ def speed(make_pool: Callable[[int], RunnerPool], worker_counts: list[int], cour
     return rows
 
 
+_BANNER = re.compile(r"^(=+|Round \d+ of \d+)$")   # Robocode's round header in every robot's console
+
+
+def robot_console(results: list[BattleResult], robot: str) -> list[str]:
+    """Console lines of `robot` that are not telemetry: system messages about it (other than skipped turns and the
+    routine ones) and anything else it printed, such as a stack trace. A robot that only prints telemetry has none."""
+    out = []
+    for res in results:
+        mine = {i for i, n in enumerate(res.robots) if base_name(n) == robot}
+        for rnd, turn, idx, text in res.console:
+            if idx in mine and not _BANNER.match(text.strip()):
+                out.append(f"{res.id} round {rnd} turn {turn}: {text}")
+    return out
+
+
+class SummaryLines:
+    """Collects the S lines (round summaries with the robot's own timing) of every battle as the events arrive, so
+    the timing covers battles whose telemetry is not kept."""
+
+    def __init__(self) -> None:
+        self.lines: list[tuple[int, int, int, str]] = []
+        self.lock = threading.Lock()
+
+    def __call__(self, _worker: int, ev: dict) -> None:
+        if ev["type"] == "turn" and "tel" in ev:
+            found = [(ev["round"], ev["turn"], idx, line) for idx, line in ev["tel"] if line.startswith("RCAI1|S|")]
+            if found:
+                with self.lock:
+                    self.lines.extend(found)
+
+
+def _row(rows: list[dict[str, Any]], key: str, name: str) -> dict[str, Any] | None:
+    return next((r for r in rows if r[key] == name), None)
+
+
+def skeleton(pool: RunnerPool, robot: str, reference: str, course: list[str], battle: BattleSettings, *,
+             melee_battles: int = 30, duel_battles: int = 10, sample_battles: int = 10, check_workers: int | None = None,
+             seed: int = 1000, log: Log = print) -> tuple[dict[str, Any], list[BattleResult]]:
+    """Milestone 2. First the check: `robot` plays `sample_battles` 1v1 battles against each sample robot and as many
+    melees with all of them, on `check_workers` workers (fewer than all, so a busy CPU does not skip turns), with its
+    telemetry and console checked. Then the comparison: the baseline's battles (class melees, sample melees, 1v1
+    against every opponent) once with `robot` and once with `reference` in the same seat and with the same seeds,
+    plus `robot` against `reference` 1v1. The seeds are the baseline's, so the reference rows repeat it.
+    Robot names may end in '*' (robots without a .properties file); the summary uses them without it."""
+    others = [r for r in course if base_name(r) != base_name(reference)]
+    reference_seat = reference
+    robot, reference = base_name(robot), base_name(reference)
+    check_specs = []
+    for i, opp in enumerate(SAMPLES):
+        for k in range(sample_battles):
+            check_specs.append(spec([robot, opp], battle, seed + 5000 + 100 * i + k, f"check_duel:{short(opp)}",
+                                    robot_output=1000))
+    for k in range(sample_battles):
+        check_specs.append(spec([robot] + SAMPLES, battle, seed + 6000 + k, "check_melee", robot_output=1000))
+    workers = check_workers or max(1, len(pool) // 2)
+    # one short battle per runner first, so the check does not time Robocode's own start-up (JIT, first battle)
+    pool.run_all([spec([robot, "sample.Walls"], battle, 1, "warmup", rounds=1) for _ in range(len(pool))])
+    log(f"Skeleton check: {len(check_specs)} battles of {robot} against the sample robots on {workers} workers")
+    t0 = time.monotonic()
+    checked = pool.run_all(check_specs, on_result=Progress(len(check_specs), log), keep_telemetry=True,
+                           workers=workers)
+    check_seconds = time.monotonic() - t0
+
+    # the comparison: the baseline's battles and seeds, with each robot in the same seat
+    specs = []
+    for who in (robot, reference_seat):
+        for k in range(melee_battles):
+            specs.append(spec([who] + others, battle, seed + k, f"class_melee:{base_name(who)}"))
+            specs.append(spec([who] + SAMPLES, battle, seed + 500 + k, f"sample_melee:{base_name(who)}"))
+        for i, opp in enumerate(others + SAMPLES):
+            for k in range(duel_battles):
+                specs.append(spec([who, opp], battle, seed + 2000 + 100 * i + k, f"duel:{base_name(who)}"))
+    for k in range(2 * duel_battles):
+        specs.append(spec([robot, reference_seat], battle, seed + 4000 + k, "head_to_head"))
+    log(f"Skeleton comparison: {len(specs)} battles on {len(pool)} workers ({robot} and {reference} in the same "
+        f"seat: {melee_battles} class melees, {melee_battles} sample melees, {duel_battles} 1v1 battles against "
+        f"each of {len(others) + len(SAMPLES)} opponents; {2 * duel_battles} battles against each other)")
+    summaries = SummaryLines()
+    t0 = time.monotonic()
+    compared = pool.run_all(specs, on_result=Progress(len(specs), log), on_event=summaries)
+    compare_seconds = time.monotonic() - t0
+    by_tag = collections.defaultdict(list)
+    for r in compared:
+        by_tag[r.spec.tag].append(r)
+
+    # the check's verdict
+    per_sample = []
+    for opp in SAMPLES:
+        group = [r for r in checked if r.spec.tag == f"check_duel:{short(opp)}"]
+        rows = duel_table(group, robot)
+        row = rows[0] if rows else {}
+        per_sample.append({"opponent": short(opp), "battles": len(group), "failed": sum(not r.ok for r in group),
+                           "rounds": row.get("rounds", 0), "round_win_rate": row.get("round_win_rate"),
+                           "skipped_turns": _skipped(group, robot), "console_lines": len(robot_console(group, robot))})
+    melee_group = [r for r in checked if r.spec.tag == "check_melee"]
+    melee_row = _row(melee_table(melee_group), "robot", base_name(robot)) or {}
+    telemetry = telemetry_report(checked, robot)
+    console = robot_console(checked, robot)
+    failed = [r for r in checked if not r.ok]
+    skipped = _skipped(checked, robot)
+    check = {
+        "robot": robot, "battles": len(checked), "rounds": sum(len(r.rounds) for r in checked),
+        "seconds": round(check_seconds, 1), "workers": workers, "failed_battles": len(failed),
+        "errors": [f"{r.id} {r.spec.tag}: {r.error}" for r in failed][:20],
+        "skipped_turns": skipped, "console": console[:30], "console_lines": len(console),
+        "per_sample": per_sample,
+        "sample_melee": {"rounds": melee_row.get("rounds", 0), "mean_place": melee_row.get("mean_place"),
+                         "first_place_rate": melee_row.get("first_place_rate"),
+                         "skipped_turns": _skipped(melee_group, robot)},
+        "telemetry": telemetry,
+        "passed": not failed and skipped == 0 and not console and telemetry["passed"],
+    }
+
+    # timing over every battle the robot played
+    timing_results = [BattleResult(id="summaries", spec=BattleSpec(robots=[robot]), robots=[robot],
+                                   telemetry=summaries.lines)]
+    all_timing = telemetry_report(checked + timing_results, robot)
+
+    def melee_pair(kind: str) -> dict[str, Any]:
+        mine = melee_table(by_tag[f"{kind}:{robot}"])
+        ref = melee_table(by_tag[f"{kind}:{reference}"])
+        return {"robot": _row(mine, "robot", base_name(robot)), "reference": _row(ref, "robot", base_name(reference)),
+                "table": mine}
+
+    duels_mine = duel_table(by_tag[f"duel:{robot}"], robot)
+    duels_ref = {r["opponent"]: r for r in duel_table(by_tag[f"duel:{reference}"], reference)}
+    duels = [{"opponent": r["opponent"], "rounds": r["rounds"],
+              "robot_round_win_rate": r["round_win_rate"], "robot_ci95": r["round_win_ci95"],
+              "robot_score_share": r["mean_score_share"],
+              "reference_round_win_rate": duels_ref.get(r["opponent"], {}).get("round_win_rate"),
+              "reference_ci95": duels_ref.get(r["opponent"], {}).get("round_win_ci95"),
+              "reference_score_share": duels_ref.get(r["opponent"], {}).get("mean_score_share")}
+             for r in duels_mine]
+    h2h = duel_table(by_tag["head_to_head"], robot)
+    summary = {
+        "robot": robot, "reference": reference,
+        "check": check,
+        # the check's battles (fewer workers) and every battle of the robot (the comparison runs on all workers)
+        "timing": {"turn_us_mean": all_timing["turn_us_mean"], "turn_us_max": all_timing["turn_us_max"],
+                   "turn_us_p99": all_timing["turn_us_p99"],
+                   "rounds": sum(len(r.rounds) for r in checked + compared
+                                 if any(base_name(n) == robot for n in r.robots)),
+                   "skipped_turns": _skipped(checked, robot) + _skipped(compared, robot),
+                   "reference_skipped_turns": _skipped(compared, reference),
+                   "reference_rounds": sum(len(r.rounds) for r in compared
+                                           if any(base_name(n) == reference for n in r.robots))},
+        "class_melee": melee_pair("class_melee"),
+        "sample_melee": melee_pair("sample_melee"),
+        "duels": duels,
+        "head_to_head": h2h[0] if h2h else None,
+        "battles": len(compared), "failed": sum(not r.ok for r in compared), "seconds": round(compare_seconds, 1),
+        "errors": [f"{r.id} {r.spec.tag} {r.robots}: {r.error}" for r in compared if not r.ok][:20],
+    }
+    return summary, checked + compared
+
+
+def _skipped(results: list[BattleResult], robot: str) -> int:
+    return sum(x.skipped_turns for r in results for rr in r.rounds for x in rr.robots if base_name(x.name) == robot)
+
+
 def write_report(out_dir: Path, name: str, summary: Any, results: list[BattleResult] | None = None) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{name}.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False))
@@ -443,6 +645,8 @@ def markdown(summary: dict[str, Any]) -> str:
                 _table(_short_names(b["duels"], "opponent"), [("opponent", "Opponent"), ("rounds", "Rounds"), ("round_win_rate", "Rounds won"),
                                     ("round_win_ci95", "95% CI"), ("battle_win_rate", "Battles won"),
                                     ("mean_score_share", "Score share")]), ""]
+    if "skeleton" in summary:
+        out += skeleton_markdown(summary["skeleton"], env)
     if "speed" in summary:
         out += ["## Speed", "", "Rounds per second with the probe robot and telemetry parsed in Python.", "",
                 _table(summary["speed"], [("workload", "Workload"), ("workers", "Workers"), ("rounds", "Rounds"),
@@ -450,3 +654,57 @@ def markdown(summary: dict[str, Any]) -> str:
                                           ("turns_per_s", "Turns/s"), ("skipped_turns", "Skipped turns"),
                                           ("failed", "Failed")]), ""]
     return "\n".join(out)
+
+
+def skeleton_markdown(k: dict[str, Any], env: dict[str, Any]) -> list[str]:
+    robot, ref = short(k["robot"]), short(k["reference"])
+    c, t, tm = k["check"], k["check"]["telemetry"], k["timing"]
+    out = ["## Robot skeleton (Milestone 2)", "",
+           f"### Check: {robot} against every sample robot", "",
+           f"- {c['battles']} battles ({c['rounds']} rounds) on {c['workers']} workers: {c['failed_battles']} failed, "
+           f"{c['skipped_turns']} skipped turns of {robot}, {c['console_lines']} console lines other than telemetry: "
+           f"{'passed' if c['passed'] else 'FAILED'}",
+           f"- Telemetry: {t['lines']} lines from {t['rounds']} rounds, a decision every "
+           f"{', '.join(str(i) for i in t['decision_interval'])} turns. {t['rounds_with_a_decision_every_turn']} rounds "
+           f"have every decision until {robot} died or the round was decided, "
+           f"{t['rounds_with_gaps_only_at_skipped_turns']} are late only where Robocode skipped turns, "
+           f"{t['rounds_with_unexplained_gaps']} have other gaps, {t['unparseable_lines']} lines did not parse: "
+           f"{'passed' if t['passed'] else 'FAILED'}",
+           f"- Time per turn in these battles, measured inside the robot: {t['turn_us_mean']} µs on average, 99 % of "
+           f"a round's turns under {t['turn_us_p99']} µs in the worst round, {t['turn_us_max']} µs at most. "
+           f"Robocode allows {env.get('cpu_constant_ns')} ns per turn.",
+           f"- Over every battle of this benchmark ({tm['rounds']} rounds, most on {env.get('workers')} workers): "
+           f"{tm['turn_us_mean']} µs on average, 99 % under {tm['turn_us_p99']} µs in the worst round, "
+           f"{tm['turn_us_max']} µs at most; {tm['skipped_turns']} skipped turns of {robot}. {ref} in the same "
+           f"battles: {tm['reference_skipped_turns']} skipped turns in {tm['reference_rounds']} rounds.",
+           "", _table(c["per_sample"], [("opponent", "Opponent"), ("rounds", "Rounds"),
+                                        ("round_win_rate", "Rounds won"), ("skipped_turns", "Skipped turns"),
+                                        ("console_lines", "Console lines")]), ""]
+    if c["console"]:
+        out += ["Console lines:", "", "```", *c["console"][:10], "```", ""]
+    cols = [("lineup", "Lineup"), ("robot", "Robot"), ("rounds", "Rounds"), ("mean_place", "Mean place"),
+            ("first_place_rate", "1st place rate"), ("first_place_ci95", "95% CI"),
+            ("battle_win_rate", "Battle wins"), ("mean_score_share", "Score share"), ("skipped_turns", "Skipped turns")]
+    rows = []
+    for key, title in (("class_melee", "Class melee"), ("sample_melee", "Sample melee")):
+        for who in ("robot", "reference"):
+            r = k[key][who]
+            if r:
+                rows.append({**r, "lineup": title, "robot": short(r["robot"])})
+    out += [f"### {robot} in {ref}'s seat", "",
+            f"The baseline's battles with the same seeds, once with {robot} and once with {ref} "
+            f"({k['battles']} battles, {k['failed']} failed, {k['seconds']} s).", "",
+            _table(rows, cols), "",
+            f"Class melee with {robot}:", "",
+            _table(_short_names(k["class_melee"]["table"], "robot"), cols[1:]), "",
+            f"1v1 against each opponent (share of rounds won, 95% CI, and score share):", "",
+            _table(_short_names(k["duels"], "opponent"),
+                   [("opponent", "Opponent"), ("rounds", "Rounds"), ("robot_round_win_rate", f"{robot} won"),
+                    ("robot_ci95", "95% CI"), ("reference_round_win_rate", f"{ref} won"), ("reference_ci95", "95% CI"),
+                    ("robot_score_share", f"{robot} score"), ("reference_score_share", f"{ref} score")]), ""]
+    h = k.get("head_to_head")
+    if h:
+        out += [f"{robot} against {ref} 1v1: {h['rounds']} rounds, {robot} won {h['round_win_rate']} of them "
+                f"(95% CI {h['round_win_ci95'][0]} to {h['round_win_ci95'][1]}), score share {h['mean_score_share']}.",
+                ""]
+    return out

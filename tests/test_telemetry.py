@@ -66,3 +66,14 @@ def test_check_sequence():
     assert any("first seq is 1" in p for p in check_sequence(late_start))
     same_time = [_decision(0, time=4), _decision(1, time=4)]
     assert any("time 4 -> 4" in p for p in check_sequence(same_time))
+
+
+def test_aibot_spec_is_loaded_from_the_shared_json():
+    from robocode_ai.telemetry.schema import ACTIONS, FEATURE_SPECS
+    names = SPECS["aibot-v1"]
+    assert len(names) == 59 and len(set(names)) == 59
+    assert names[:2] == ("x", "y") and names[-1] == "wave_eta"
+    assert [n for n in names if n.startswith("enemy0_")][0] == "enemy0_present"
+    assert [len(options) for _head, options in ACTIONS["aibot-v1"]] == [6, 3, 4, 4, 6]
+    assert FEATURE_SPECS["aibot-v1"]["decision_interval"] == 4
+    assert all(f["meaning"] for f in FEATURE_SPECS["aibot-v1"]["features"])

@@ -65,3 +65,51 @@ def test_unparseable_lines_fail():
     res.telemetry.append((0, 5, 0, "RCAI1|D|broken"))
     rep = telemetry_report([res])
     assert not rep["passed"] and rep["unparseable_lines"] == 1
+
+
+def test_late_turns_for_a_robot_that_decides_every_k_turns():
+    from robocode_ai.benchmark import late_turns
+    assert late_turns([0, 4, 8, 12], 16, 4) == (0, 0)
+    assert late_turns([0, 4, 8, 12], 14, 4) == (0, 0)       # decided in turn 14: no decision due at 16
+    assert late_turns([0, 4, 9, 13], 16, 4) == (1, 0)       # one skipped turn delayed the third
+    assert late_turns([0, 4, 12], 16, 4) == (4, 0)          # one decision missing
+    assert late_turns([0, 4, 8], 16, 4) == (4, 0)           # the last one (12) missing
+    assert late_turns([0, 2, 6], 8, 4) == (0, 1)            # too early
+    assert late_turns([], 10, 4) == (10, 0)
+    assert late_turns(list(range(10)), 10, 1) == (0, 0)     # every turn, as the probe
+
+
+def _aibot_battle(times, death_turn, skipped=0, interval=4):
+    from robocode_ai.telemetry.schema import format_decision
+    spec = BattleSpec(robots=["rcai.AIBot", "sample.Walls"])
+    res = BattleResult(id="b", spec=spec, robots=["rcai.AIBot*", "sample.Walls"])
+    res.telemetry.append((0, 0, 0, f"RCAI1|I|0|0|robot=AIBot;spec=aibot-v1;obs=59;interval={interval}"))
+    obs = np.zeros(59, np.float32)
+    for seq, t in enumerate(times):
+        line = format_decision(Decision(round=0, time=t, seq=seq, skipped=0, spec="aibot-v1", obs=obs,
+                                        actions=(0, 1, 0, 2, 2), logp=None, value=None))
+        res.telemetry.append((0, t, 0, line))
+    res.telemetry.append((0, death_turn, 0, f"RCAI1|S|0|{death_turn}|event=death;decisions={len(times)};"
+                                             f"turns={death_turn};skipped={skipped};max_us=900;mean_us=12.5;p99_us=150"))
+    res.rounds = [RoundResult(0, 2000, 1.0, [_robot(0, death_turn, skipped), _robot(1, None)])]
+    return res
+
+
+def test_telemetry_report_follows_the_decision_interval_from_the_info_line():
+    rep = telemetry_report([_aibot_battle(range(0, 41, 4), death_turn=40)], robot="rcai.AIBot")
+    assert rep["passed"] and rep["rounds_with_a_decision_every_turn"] == 1 and rep["decision_interval"] == [4]
+    assert rep["turn_us_mean"] == 12.5 and rep["turn_us_max"] == 900 and rep["turn_us_p99"] == 150
+    assert rep["decision_us_mean"] is None
+    late = [0, 4, 9, 13, 17, 21, 25, 29, 33, 37]
+    assert telemetry_report([_aibot_battle(late, 40, skipped=1)], "rcai.AIBot")["rounds_with_gaps_only_at_skipped_turns"] == 1
+    assert not telemetry_report([_aibot_battle(late, 40, skipped=0)], "rcai.AIBot")["passed"]
+    # read as every turn, the same lines fail
+    assert not telemetry_report([_aibot_battle(range(0, 41, 4), 40, interval=1)], "rcai.AIBot")["passed"]
+
+
+def test_robot_console_ignores_robocodes_round_header():
+    from robocode_ai.benchmark import robot_console
+    res = _aibot_battle([0], death_turn=1)
+    res.console = [(0, 0, 0, "========================="), (0, 0, 0, "Round 1 of 6"), (0, 0, 1, "hello from Walls"),
+                   (0, 5, 0, "java.lang.NullPointerException")]
+    assert robot_console([res], "rcai.AIBot") == ["b round 0 turn 5: java.lang.NullPointerException"]

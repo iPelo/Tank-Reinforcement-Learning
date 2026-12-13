@@ -6,22 +6,47 @@
 
 obs is the observation vector as little-endian float32 in base64 (exact values), actions are comma separated
 indices, logp and value are floats; "-" means empty. info is key=value pairs separated by ";".
-The Java side is robot/src/main/java/rcai/Telemetry.java; docs/protocol-v1.md describes both.
+The Java side is robot/src/main/java/rcai/telemetry/Telemetry.java; docs/protocol-v1.md describes both.
 """
 from __future__ import annotations
 
 import base64
+import json
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
-PREFIX = "RCAI1"
+from ..paths import CONFIG_DIR
 
-# Feature names for each observation spec. probe-v1 is the Milestone 1 test robot (rcai.Probe).
+PREFIX = "RCAI1"
+FEATURES_DIR = CONFIG_DIR / "features"
+
+
+def load_feature_specs(folder: Path = FEATURES_DIR) -> dict[str, dict]:
+    """The observation specs shared with the robot (config/features/*.json), by spec name: feature names and
+    meanings in vector order, and the action heads with their options."""
+    specs = {}
+    for path in sorted(folder.glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        specs[data["spec"]] = data
+    return specs
+
+
+FEATURE_SPECS: dict[str, dict] = load_feature_specs()
+
+# Feature names for each observation spec. probe-v1 is the Milestone 1 test robot (rcai.Probe); the others come
+# from config/features/ (aibot-v1 is rcai.AIBot).
 _ENEMY = ("present", "bearing_sin", "bearing_cos", "distance", "energy", "lateral_speed", "approach_speed", "age")
 SPECS: dict[str, tuple[str, ...]] = {
     "probe-v1": ("x", "y", "heading_sin", "heading_cos", "velocity", "energy", "gun_heat", "others")
     + tuple(f"enemy{k}_{name}" for k in range(3) for name in _ENEMY),
+    **{name: tuple(f["name"] for f in spec["features"]) for name, spec in FEATURE_SPECS.items()},
+}
+# Action heads of each spec: (head name, option names), in the order of the actions field.
+ACTIONS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
+    name: tuple((a["head"], tuple(a["options"])) for a in spec.get("actions", []))
+    for name, spec in FEATURE_SPECS.items()
 }
 
 

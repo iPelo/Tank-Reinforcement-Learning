@@ -120,6 +120,9 @@ class BattleResult:
     digest: str = ""
     telemetry: list[tuple[int, int, int, str]] = _field(default_factory=list)  # (round, turn, robot index, line)
     messages: list[str] = _field(default_factory=list)        # battle_error and system lines
+    # (round, turn, robot index, text): system lines about a robot (not the routine ones) and, if the spec asked
+    # for robot_output, the robots' other console lines
+    console: list[tuple[int, int, int, str]] = _field(default_factory=list)
     worker: int | None = None
 
     @property

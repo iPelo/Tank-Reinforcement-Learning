@@ -3,7 +3,8 @@
   setup      build the Java parts, install Robocode for training, copy the robots, make worker copies
   robots     list the robots the training install can load
   battle     run one battle and print the results
-  benchmark  Milestone 1 benchmarks: baseline, speed, checks or all (results in data/benchmarks/)
+  benchmark  benchmarks: checks, baseline, speed or all (Milestone 1), skeleton (Milestone 2);
+             results in data/benchmarks/
 """
 from __future__ import annotations
 
@@ -158,6 +159,9 @@ def cmd_benchmark(args) -> int:
     if me is None:
         log(f"{args.me} is not in the training install; course robots: {', '.join(course) or 'none'}")
         return 1
+    if args.suite == "skeleton" and not any(r["name"].rstrip("*") == args.robot.rstrip("*") for r in robots):
+        log(f"{args.robot} is not in the training install: run `python -m robocode_ai setup`")
+        return 1
     n = args.workers or s.workers.count or default_workers()
     max_workers = args.max_workers or os.cpu_count() or n
     need = max(n, max_workers if args.suite in ("speed", "all") else n)
@@ -189,6 +193,18 @@ def cmd_benchmark(args) -> int:
                                               duel_battles=args.duel_battles, log=log)
         benchmark.write_report(out, "baseline", res, battles)
         summary["baseline"] = res
+    if args.suite == "skeleton":
+        with make_pool(n) as pool:
+            res, battles = benchmark.skeleton(pool, args.robot.rstrip("*"), me, course, s.battle,
+                                              melee_battles=args.melee_battles, duel_battles=args.duel_battles,
+                                              sample_battles=args.sample_battles, check_workers=args.check_workers,
+                                              log=log)
+        benchmark.write_report(out, "skeleton", res, battles)
+        summary["skeleton"] = res
+        c = res["check"]
+        log(f"Check {'passed' if c['passed'] else 'FAILED'}: {c['failed_battles']} failed battles, "
+            f"{c['skipped_turns']} skipped turns, {c['console_lines']} console lines, telemetry "
+            f"{'passed' if c['telemetry']['passed'] else 'FAILED'}")
     if args.suite in ("speed", "all"):
         rows = benchmark.speed(make_pool, worker_counts(max_workers), course, s.battle, log=log)
         benchmark.write_report(out, "speed", rows)
@@ -211,11 +227,18 @@ def main(argv: list[str] | None = None) -> int:
     bp.add_argument("--rounds", type=int)
     bp.add_argument("--seed", type=int, help="same seed, same battle (for robots that do not depend on timing)")
     bp.add_argument("--verbose", action="store_true", help="show Robocode's log and robot output")
-    mp = sub.add_parser("benchmark", help="Milestone 1 benchmarks (results in data/benchmarks/)")
-    mp.add_argument("suite", choices=["baseline", "speed", "checks", "all"])
+    mp = sub.add_parser("benchmark", help="benchmarks (results in data/benchmarks/)")
+    mp.add_argument("suite", choices=["baseline", "speed", "checks", "all", "skeleton"],
+                    help="all = checks, baseline and speed (Milestone 1); skeleton = Milestone 2")
     mp.add_argument("--workers", type=int, help="parallel workers (default: one per performance core)")
     mp.add_argument("--max-workers", type=int, help="largest worker count in the speed test (default: all cores)")
-    mp.add_argument("--me", default="hansolo.ObiWanCleanobi", help="the robot the baseline is about")
+    mp.add_argument("--me", default="hansolo.ObiWanCleanobi",
+                    help="the robot the baseline is about (in skeleton: the robot to compare with)")
+    mp.add_argument("--robot", default=benchmark.AIBOT, help="skeleton: our robot to check and compare")
+    mp.add_argument("--sample-battles", type=int, default=10,
+                    help="skeleton: 1v1 battles against each sample robot, and melees with all of them")
+    mp.add_argument("--check-workers", type=int,
+                    help="skeleton: workers for the check (default: half of --workers, so no turn is skipped)")
     mp.add_argument("--melee-battles", type=int, default=30)
     mp.add_argument("--duel-battles", type=int, default=10, help="1v1 battles against each opponent")
     mp.add_argument("--min-rounds", type=int, default=1000, help="rounds in the unattended check")
