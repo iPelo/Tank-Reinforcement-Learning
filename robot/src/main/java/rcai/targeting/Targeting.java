@@ -28,7 +28,7 @@ public final class Targeting {
     /** Per enemy name; static, so it carries over from round to round within a battle. */
     private static final Map<String, GunStats> STATS = new HashMap<>();
 
-    private final List<GunWave> waves = new ArrayList<>();
+    final List<GunWave> waves = new ArrayList<>();
 
     public static GunStats stats(String name) {
         GunStats s = STATS.get(name);
@@ -102,13 +102,18 @@ public final class Targeting {
 
     /**
      * Run in turns where e was just scanned: counts the virtual waves that have reached it, then sends a new one
-     * with every gun's aim for this power.
+     * with every gun's aim for this power. Waves that crossed the whole field without meeting their enemy (it was
+     * not scanned again, or is no longer the target) are dropped.
      */
     public void learn(Enemy e, double power, Self me) {
         GunStats st = stats(e.name);
+        double across = me.diagonal() + Geom.HALF_ROBOT;
         for (int i = waves.size() - 1; i >= 0; i--) {
             GunWave w = waves.get(i);
             if (w.target != e) {
+                if ((me.time - w.time) * w.speed > across) {
+                    waves.remove(i);
+                }
                 continue;
             }
             double reach = Geom.distance(w.x, w.y, e.x, e.y);

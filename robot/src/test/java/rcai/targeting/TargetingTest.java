@@ -66,6 +66,21 @@ class TargetingTest {
     }
 
     @Test
+    void wavesForAnotherEnemyAreDroppedOnceTheyCrossedTheField() {
+        Sensors s = TestWorld.sensors(300, 100, 0, 2);
+        Targeting t = new Targeting();
+        Enemy a = TestWorld.scan(s, "drop-a", 300, 400, 100, 0, 0);
+        t.learn(a, 3, s.self);
+        Enemy b = TestWorld.scan(s, "drop-b", 100, 400, 100, 0, 0);
+        s.self.time += 70;                       // 70 x 11 = 770 px: still inside the 849 px diagonal
+        t.learn(b, 3, s.self);
+        assertEquals(2, t.waves.size());
+        s.self.time += 10;                       // 880 px: a's wave has crossed the field
+        t.learn(b, 3, s.self);
+        assertTrue(t.waves.stream().noneMatch(w -> w.target == a));
+    }
+
+    @Test
     void keepSwitchesOnlyForAStaleTargetOrOneMuchCloser() {
         Sensors s = TestWorld.sensors(300, 300, 0, 3);
         TargetChooser c = new TargetChooser();
