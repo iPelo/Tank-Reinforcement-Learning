@@ -238,6 +238,14 @@ def main() -> None:
     ap.add_argument("--episodes", type=int, default=10)
     ap.add_argument("--phase", type=int, default=2, choices=(0, 1, 2))
     ap.add_argument("--render", action="store_true")
+    ap.add_argument("--cell-size", type=int, default=34, help="Pixel size of each arena tile in render mode.")
+    ap.add_argument("--render-fps", type=int, default=60, help="Pygame frame cap used by animated render mode.")
+    ap.add_argument(
+        "--animation-frames",
+        type=int,
+        default=3,
+        help="Interpolated frames drawn for each environment step in render mode.",
+    )
     ap.add_argument("--model", type=str, default="")
     ap.add_argument("--layout", type=str, default="1v1", choices=("1v1", "1v2", "2v2"))
     args = ap.parse_args()
@@ -251,7 +259,15 @@ def main() -> None:
         wall_density=env_cfg.wall_density,
         layout=args.layout,
     )
-    renderer = PygameRenderer(cell_size=32, fps=20) if args.render else None
+    renderer = (
+        PygameRenderer(
+            cell_size=args.cell_size,
+            fps=args.render_fps,
+            animation_frames=args.animation_frames,
+        )
+        if args.render
+        else None
+    )
 
     try:
         if args.model:

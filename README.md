@@ -68,7 +68,7 @@ Right now the main focus is `1v1` hidden-information training. Multi-agent layou
 - Optional opponent-pool snapshots and frozen-opponent matches
 - Checkpoint match evaluation
 - League report and baseline validation tools
-- Pygame rendering for watching matches
+- Animated Pygame rendering for watching matches as tactical replays
 
 ---
 
@@ -273,8 +273,13 @@ python -m src.scripts.eval \
   --layout 1v1 \
   --episodes 10 \
   --render \
+  --cell-size 34 \
+  --render-fps 60 \
+  --animation-frames 3 \
   --model src/scripts/models/ppo_phase2_last.pt
 ```
+
+The renderer now draws interpolated tank motion, glowing shots, hit sparks, sight lines, exploration trails, wall detail, and a compact match HUD. Lower `--animation-frames` for faster playback, or raise `--cell-size` for a larger arena window.
 
 ### Quick Eval Of The Latest Model
 
