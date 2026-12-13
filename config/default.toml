@@ -1,0 +1,40 @@
+# RobocodeAI settings. Machine-specific values (paths on your computer) go in config/local.toml,
+# which overrides this file and is not in git. See config/local.example.toml.
+
+[java]
+# JDK for the battles (the folder you would use as JAVA_HOME). Empty: search for one
+# (ROBOCODE_AI_JAVA_HOME, Homebrew openjdk, /usr/libexec/java_home, JAVA_HOME, PATH).
+home = ""
+# The newest course robot (SiLu_King) is compiled for Java 27, so older JDKs cannot load it.
+min_version = 27
+max_heap = "512m"
+
+[robocode]
+version = "1.13.0"
+# The training install, created by `python -m robocode_ai setup` (not in git).
+home = ".robocode"
+# Parallel copies for the battle workers (not in git).
+workers_dir = ".robocode-workers"
+# Robocode installer. Empty: download it from installer_url and check its SHA-256.
+installer = ""
+installer_url = "https://sourceforge.net/projects/robocode/files/robocode/1.13.0/robocode-1.13.0-setup.jar/download"
+installer_sha256 = "8c5ab5d808c4b71a07f6a9f9a708bf8ea79e43b4f11e3470590b6d6bb5826e01"
+
+[opponents]
+# Robocode "robots" folders to copy opponents from. setup copies every robot package folder from them
+# into the training install, later folders win. Robot files from other people never go into git.
+sources = []
+# Folder names in those sources that are not copied.
+skip = ["sample", "sampleex", "samplesentry", "sampleteam", "rcai", ".data", ".git"]
+
+[battle]
+# Course settings: Robocode's defaults with 6 rounds, free-for-all.
+rounds = 6
+field = [600, 600]
+gun_cooling = 0.1
+inactivity = 450
+sentry_border = 100
+
+[workers]
+# Parallel Robocode JVMs for benchmarks and training. 0: one per performance core.
+count = 0

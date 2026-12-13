@@ -22,6 +22,7 @@ Thumbs.db
 # Training Robocode install and worker copies (python -m robocode_ai setup)
 /.robocode/
 /.robocode-workers/
+/.robocode-download/
 
 # Machine-specific settings (paths on your computer)
 /config/local.toml

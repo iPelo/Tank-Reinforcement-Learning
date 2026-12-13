@@ -1,0 +1,14 @@
+# Copy this file to config/local.toml and adjust the paths. local.toml is not in git.
+
+[java]
+# Homebrew's OpenJDK 27 (brew install openjdk) is found without this line.
+# home = "/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home"
+
+[robocode]
+installer = "~/Desktop/School/Robocode2026/robocode-1.13.0-setup.jar"
+
+[opponents]
+sources = [
+    "~/Desktop/School/Robocode2026/robocode/robots",
+    "~/Desktop/School/Robocode2026/RObotbxcht/robots",
+]
