@@ -74,6 +74,6 @@ def test_aibot_spec_is_loaded_from_the_shared_json():
     assert len(names) == 59 and len(set(names)) == 59
     assert names[:2] == ("x", "y") and names[-1] == "wave_eta"
     assert [n for n in names if n.startswith("enemy0_")][0] == "enemy0_present"
-    assert [len(options) for _head, options in ACTIONS["aibot-v1"]] == [6, 3, 4, 4, 6]
+    assert [len(options) for _head, options in ACTIONS["aibot-v1"]] == [6, 3, 4, 4, 8]
     assert FEATURE_SPECS["aibot-v1"]["decision_interval"] == 4
     assert all(f["meaning"] for f in FEATURE_SPECS["aibot-v1"]["features"])

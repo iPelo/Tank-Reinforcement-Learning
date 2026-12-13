@@ -8,7 +8,7 @@ public final class Action {
 
     public static final int MOVE = 0, RISK = 1, TARGET = 2, GUN = 3, POWER = 4;
     /** Number of options of each head. */
-    public static final int[] HEADS = {6, 3, 4, 4, 6};
+    public static final int[] HEADS = {6, 3, 4, 4, 8};
 
     // MOVE: how to move until the next decision
     public static final int MIN_RISK = 0, HOLD_CORNER = 1, ORBIT = 2, WAVE_SURF = 3, APPROACH = 4, RETREAT = 5;
@@ -18,20 +18,12 @@ public final class Action {
     public static final int KEEP = 0, NEAREST = 1, WEAKEST = 2, MOST_DANGEROUS = 3;
     // GUN: how to aim
     public static final int HEAD_ON = 0, LINEAR = 1, CIRCULAR = 2, GUESS_FACTOR = 3;
-    // POWER: bullet power, index 0 = hold fire
-    public static final double[] POWERS = {0, 0.5, 1, 1.5, 2, 3};
+    // POWER: hold fire, 0.1 (saves energy when we keep missing), by distance (ObiWanCleanobi's rule, see
+    // EnergyManager.byDistance), or a fixed bullet power
+    public static final int HOLD = 0, SAVER = 1, BY_DISTANCE = 2;
+    /** Bullet power of each POWER option; NaN for by distance, which the energy manager works out every turn. */
+    public static final double[] POWERS = {0, 0.1, Double.NaN, 0.5, 1, 1.5, 2, 3};
 
     private Action() {
-    }
-
-    /** Index of the power option nearest to p (never 0, which means hold). */
-    public static int powerLevel(double p) {
-        int best = 1;
-        for (int i = 2; i < POWERS.length; i++) {
-            if (Math.abs(POWERS[i] - p) < Math.abs(POWERS[best] - p)) {
-                best = i;
-            }
-        }
-        return best;
     }
 }

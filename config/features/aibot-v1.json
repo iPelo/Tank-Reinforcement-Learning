@@ -1,6 +1,6 @@
 {
   "spec": "aibot-v1",
-  "about": "Observation vector of rcai.AIBot (robot/src/main/java/rcai/brain/Features.java builds it; a Java test checks that the names and order here are the same). Enemy slots hold the three most threatening enemies: (energy + 10) / max(distance, 50), doubled if we are the robot nearest to it.",
+  "about": "Observation vector of rcai.AIBot (robot/src/main/java/rcai/brain/Features.java builds it; a Java test checks that the names and order here are the same). Enemy slots hold the three most threatening enemies: (energy + 10) / max(distance, 50), doubled if we are the robot nearest to it. Power by_distance is ObiWanCleanobi's rule (450 / distance, 700 / distance with more than 3 enemies), worked out every turn.",
   "robot": "rcai.AIBot",
   "decision_interval": 4,
   "features": [
@@ -342,6 +342,8 @@
       "head": "power",
       "options": [
         "hold",
+        "0.1",
+        "by_distance",
         "0.5",
         "1",
         "1.5",

@@ -59,7 +59,7 @@ public class AIBot extends AdvancedRobot {
     private final EnergyManager energy = new EnergyManager();
     private final Telemetry telemetry = new Telemetry();
     private final float[] obs = new float[Features.SIZE];
-    private final int[] action = {Action.MIN_RISK, Action.NORMAL, Action.KEEP, Action.CIRCULAR, 2};
+    private final int[] action = {Action.MIN_RISK, Action.NORMAL, Action.KEEP, Action.CIRCULAR, Action.BY_DISTANCE};
 
     private long nextDecision;
     private int seq, skipped, turns;
@@ -109,7 +109,7 @@ public class AIBot extends AdvancedRobot {
         setAhead(movement.ahead);
 
         if (energy.canAim(target, me)) {
-            double power = energy.power(action[Action.POWER], target);
+            double power = energy.power(action[Action.POWER], target, me);
             if (energy.ready(power, target, me)) {
                 setFire(power);
                 sensors.onFired();

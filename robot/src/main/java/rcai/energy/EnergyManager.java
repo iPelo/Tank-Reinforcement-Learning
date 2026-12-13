@@ -14,13 +14,23 @@ public final class EnergyManager {
     static final double AIMED = Math.toRadians(5);
     static final int FRESH = 10;
 
-    /** Bullet power for this POWER option and target; 0 means hold fire. */
-    public double power(int option, Enemy target) {
-        if (option <= 0 || target == null) {
+    /** Bullet power for this POWER option and target, worked out every turn; 0 means hold fire. */
+    public double power(int option, Enemy target, Self me) {
+        if (option <= Action.HOLD || target == null) {
             return 0;
         }
-        double p = Math.min(Action.POWERS[option], target.energy / 4 + 0.1);
+        double p = option == Action.BY_DISTANCE ? byDistance(target, me) : Action.POWERS[option];
+        p = Math.min(p, target.energy / 4 + 0.1);
         return Math.max(p, 0.1);
+    }
+
+    /**
+     * ObiWanCleanobi's power: 450 / distance in a duel or small melee, 700 / distance with more than 3 enemies (so
+     * harder at short range), at most 3, and at most 1 when we have less than 15 energy.
+     */
+    public static double byDistance(Enemy target, Self me) {
+        double p = Math.min(3, (me.others > 3 ? 700 : 450) / Math.max(target.distance, 1));
+        return me.energy < 15 ? Math.min(p, 1) : p;
     }
 
     /** True if a bullet of this power may be fired at the target in this turn. */
