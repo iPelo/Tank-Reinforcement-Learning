@@ -8,16 +8,29 @@ __pycache__/
 /.venv/
 /venv/
 
+# Java / Gradle
+.gradle/
+build/
+out/
+
 # Editors / OS
 .idea/
 *.iml
 .DS_Store
 Thumbs.db
 
-# Downloaded Tank Royale server, GUI and sample bots (python -m tankrl setup)
-/tools/
+# Training Robocode install and worker copies (python -m robocode_ai setup)
+/.robocode/
+/.robocode-workers/
+
+# Machine-specific settings (paths on your computer)
+/config/local.toml
 
 # Training output
 /models/
+/data/
 /logs/
 *.log
+
+# File transfers
+/.transfer/

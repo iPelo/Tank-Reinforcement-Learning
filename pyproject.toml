@@ -1,15 +1,18 @@
 [project]
-name = "tankrl"
-version = "0.2.0"
-description = "A Robocode Tank Royale tank that learns to win with reinforcement learning (PPO)"
-requires-python = ">=3.10"
-dependencies = ["robocode-tank-royale==1.6.0", "torch", "numpy", "websockets"]
+name = "robocode-ai"
+version = "0.3.0"
+description = "A classic Robocode robot that learns to win melee battles with reinforcement learning"
+requires-python = ">=3.11"
+dependencies = ["numpy", "torch"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
 
 [project.scripts]
-tankrl = "tankrl.__main__:main"
+robocode-ai = "robocode_ai.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["tankrl*"]
+include = ["robocode_ai*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

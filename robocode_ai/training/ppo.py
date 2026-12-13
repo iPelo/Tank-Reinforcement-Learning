@@ -1,11 +1,24 @@
-"""Rollout buffer and PPO update."""
+"""Rollout buffer, GAE and the clipped PPO update (CleanRL style, multi-head categorical actions)."""
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 import numpy as np
 import torch
 import torch.nn as nn
 
-from ..config import TrainConfig
+
+@dataclass
+class PPOConfig:
+    lr: float = 3e-4
+    gamma: float = 0.99
+    gae_lambda: float = 0.95
+    clip: float = 0.2
+    epochs: int = 6
+    minibatch: int = 256
+    entropy_coef: float = 0.01
+    value_coef: float = 0.5
+    max_grad_norm: float = 0.5
 
 
 class RolloutBuffer:
@@ -45,7 +58,7 @@ def compute_gae(rew, val, done, gamma, lam):
     return adv, adv + np.asarray(val, np.float32)
 
 
-def ppo_update(model, opt, buf: RolloutBuffer, cfg: TrainConfig) -> dict:
+def ppo_update(model, opt, buf: RolloutBuffer, cfg: PPOConfig) -> dict:
     adv, ret = compute_gae(np.array(buf.rew, np.float32), np.array(buf.val, np.float32),
                            np.array(buf.done), cfg.gamma, cfg.gae_lambda)
     obs = torch.as_tensor(np.array(buf.obs), dtype=torch.float32)
@@ -66,7 +79,7 @@ def ppo_update(model, opt, buf: RolloutBuffer, cfg: TrainConfig) -> dict:
             loss = policy_loss + cfg.value_coef * value_loss - cfg.entropy_coef * entropy
             opt.zero_grad()
             loss.backward()
-            nn.utils.clip_grad_norm_(model.parameters(), 0.5)
+            nn.utils.clip_grad_norm_(model.parameters(), cfg.max_grad_norm)
             opt.step()
             stats = {"policy_loss": policy_loss.item(), "value_loss": value_loss.item(), "entropy": entropy.item()}
     return stats
