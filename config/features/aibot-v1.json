@@ -1,0 +1,353 @@
+{
+  "spec": "aibot-v1",
+  "about": "Observation vector of rcai.AIBot (robot/src/main/java/rcai/brain/Features.java builds it; a Java test checks that the names and order here are the same). Enemy slots hold the three most threatening enemies: (energy + 10) / max(distance, 50), doubled if we are the robot nearest to it.",
+  "robot": "rcai.AIBot",
+  "decision_interval": 4,
+  "features": [
+    {
+      "name": "x",
+      "group": "own",
+      "meaning": "x / field width"
+    },
+    {
+      "name": "y",
+      "group": "own",
+      "meaning": "y / field height"
+    },
+    {
+      "name": "heading_sin",
+      "group": "own",
+      "meaning": "sin of our heading"
+    },
+    {
+      "name": "heading_cos",
+      "group": "own",
+      "meaning": "cos of our heading"
+    },
+    {
+      "name": "velocity",
+      "group": "own",
+      "meaning": "velocity / 8 (negative: moving backwards)"
+    },
+    {
+      "name": "energy",
+      "group": "own",
+      "meaning": "energy / 100"
+    },
+    {
+      "name": "gun_heat",
+      "group": "own",
+      "meaning": "gun heat / 1.6, at most 1"
+    },
+    {
+      "name": "wall_left",
+      "group": "own",
+      "meaning": "distance from the left wall / 200 px, at most 1"
+    },
+    {
+      "name": "wall_right",
+      "group": "own",
+      "meaning": "distance from the right wall / 200 px, at most 1"
+    },
+    {
+      "name": "wall_bottom",
+      "group": "own",
+      "meaning": "distance from the bottom wall / 200 px, at most 1"
+    },
+    {
+      "name": "wall_top",
+      "group": "own",
+      "meaning": "distance from the top wall / 200 px, at most 1"
+    },
+    {
+      "name": "corner",
+      "group": "own",
+      "meaning": "distance to the nearest corner / 300 px, at most 1"
+    },
+    {
+      "name": "move_dir",
+      "group": "own",
+      "meaning": "orbit direction of the movement, +1 or -1"
+    },
+    {
+      "name": "enemy0_present",
+      "group": "enemy0",
+      "meaning": "1 if this slot holds an enemy, else every value of the slot is 0"
+    },
+    {
+      "name": "enemy0_distance",
+      "group": "enemy0",
+      "meaning": "distance / field diagonal"
+    },
+    {
+      "name": "enemy0_bearing_sin",
+      "group": "enemy0",
+      "meaning": "sin of its bearing relative to our heading"
+    },
+    {
+      "name": "enemy0_bearing_cos",
+      "group": "enemy0",
+      "meaning": "cos of its bearing relative to our heading"
+    },
+    {
+      "name": "enemy0_lateral_speed",
+      "group": "enemy0",
+      "meaning": "its speed across the line to us / 8 (positive: clockwise around us)"
+    },
+    {
+      "name": "enemy0_advancing_speed",
+      "group": "enemy0",
+      "meaning": "its speed towards us / 8"
+    },
+    {
+      "name": "enemy0_energy",
+      "group": "enemy0",
+      "meaning": "its energy / 100"
+    },
+    {
+      "name": "enemy0_energy_drop",
+      "group": "enemy0",
+      "meaning": "energy drop that looked like a shot (0.1 to 3) / 3, for 8 turns after it was seen, else 0"
+    },
+    {
+      "name": "enemy0_age",
+      "group": "enemy0",
+      "meaning": "turns since it was last scanned / 32, at most 1"
+    },
+    {
+      "name": "enemy0_is_target",
+      "group": "enemy0",
+      "meaning": "1 if it is our current target"
+    },
+    {
+      "name": "enemy1_present",
+      "group": "enemy1",
+      "meaning": "1 if this slot holds an enemy, else every value of the slot is 0"
+    },
+    {
+      "name": "enemy1_distance",
+      "group": "enemy1",
+      "meaning": "distance / field diagonal"
+    },
+    {
+      "name": "enemy1_bearing_sin",
+      "group": "enemy1",
+      "meaning": "sin of its bearing relative to our heading"
+    },
+    {
+      "name": "enemy1_bearing_cos",
+      "group": "enemy1",
+      "meaning": "cos of its bearing relative to our heading"
+    },
+    {
+      "name": "enemy1_lateral_speed",
+      "group": "enemy1",
+      "meaning": "its speed across the line to us / 8 (positive: clockwise around us)"
+    },
+    {
+      "name": "enemy1_advancing_speed",
+      "group": "enemy1",
+      "meaning": "its speed towards us / 8"
+    },
+    {
+      "name": "enemy1_energy",
+      "group": "enemy1",
+      "meaning": "its energy / 100"
+    },
+    {
+      "name": "enemy1_energy_drop",
+      "group": "enemy1",
+      "meaning": "energy drop that looked like a shot (0.1 to 3) / 3, for 8 turns after it was seen, else 0"
+    },
+    {
+      "name": "enemy1_age",
+      "group": "enemy1",
+      "meaning": "turns since it was last scanned / 32, at most 1"
+    },
+    {
+      "name": "enemy1_is_target",
+      "group": "enemy1",
+      "meaning": "1 if it is our current target"
+    },
+    {
+      "name": "enemy2_present",
+      "group": "enemy2",
+      "meaning": "1 if this slot holds an enemy, else every value of the slot is 0"
+    },
+    {
+      "name": "enemy2_distance",
+      "group": "enemy2",
+      "meaning": "distance / field diagonal"
+    },
+    {
+      "name": "enemy2_bearing_sin",
+      "group": "enemy2",
+      "meaning": "sin of its bearing relative to our heading"
+    },
+    {
+      "name": "enemy2_bearing_cos",
+      "group": "enemy2",
+      "meaning": "cos of its bearing relative to our heading"
+    },
+    {
+      "name": "enemy2_lateral_speed",
+      "group": "enemy2",
+      "meaning": "its speed across the line to us / 8 (positive: clockwise around us)"
+    },
+    {
+      "name": "enemy2_advancing_speed",
+      "group": "enemy2",
+      "meaning": "its speed towards us / 8"
+    },
+    {
+      "name": "enemy2_energy",
+      "group": "enemy2",
+      "meaning": "its energy / 100"
+    },
+    {
+      "name": "enemy2_energy_drop",
+      "group": "enemy2",
+      "meaning": "energy drop that looked like a shot (0.1 to 3) / 3, for 8 turns after it was seen, else 0"
+    },
+    {
+      "name": "enemy2_age",
+      "group": "enemy2",
+      "meaning": "turns since it was last scanned / 32, at most 1"
+    },
+    {
+      "name": "enemy2_is_target",
+      "group": "enemy2",
+      "meaning": "1 if it is our current target"
+    },
+    {
+      "name": "others",
+      "group": "crowd",
+      "meaning": "enemies left / 10"
+    },
+    {
+      "name": "nearest_distance",
+      "group": "crowd",
+      "meaning": "distance to the nearest enemy / field diagonal (1 if none)"
+    },
+    {
+      "name": "within_200",
+      "group": "crowd",
+      "meaning": "enemies within 200 px / 10"
+    },
+    {
+      "name": "sector_front",
+      "group": "crowd",
+      "meaning": "enemies within 45 degrees of our heading / 10"
+    },
+    {
+      "name": "sector_right",
+      "group": "crowd",
+      "meaning": "enemies 45 to 135 degrees to our right / 10"
+    },
+    {
+      "name": "sector_back",
+      "group": "crowd",
+      "meaning": "enemies behind us / 10"
+    },
+    {
+      "name": "sector_left",
+      "group": "crowd",
+      "meaning": "enemies 45 to 135 degrees to our left / 10"
+    },
+    {
+      "name": "center_distance",
+      "group": "crowd",
+      "meaning": "distance to the centre / half the field diagonal"
+    },
+    {
+      "name": "hit_rate",
+      "group": "history",
+      "meaning": "hits among our last 20 bullets that hit or missed (0 before the first)"
+    },
+    {
+      "name": "hits_taken",
+      "group": "history",
+      "meaning": "enemy bullets that hit us in the last 50 turns / 5"
+    },
+    {
+      "name": "damage_taken",
+      "group": "history",
+      "meaning": "bullet damage taken in the last 50 turns / 20"
+    },
+    {
+      "name": "shots_fired",
+      "group": "history",
+      "meaning": "bullets we fired in the last 50 turns / 5"
+    },
+    {
+      "name": "round",
+      "group": "battle",
+      "meaning": "round number / (rounds - 1)"
+    },
+    {
+      "name": "time",
+      "group": "battle",
+      "meaning": "turn in the round / 2500, at most 1"
+    },
+    {
+      "name": "waves",
+      "group": "danger",
+      "meaning": "detected enemy waves that have not reached us yet / 5"
+    },
+    {
+      "name": "wave_eta",
+      "group": "danger",
+      "meaning": "turns until the nearest of them reaches us / 50, at most 1 (1 if none)"
+    }
+  ],
+  "actions": [
+    {
+      "head": "movement",
+      "options": [
+        "min_risk",
+        "hold_corner",
+        "orbit",
+        "wave_surf",
+        "approach",
+        "retreat"
+      ]
+    },
+    {
+      "head": "risk",
+      "options": [
+        "cautious",
+        "normal",
+        "aggressive"
+      ]
+    },
+    {
+      "head": "target",
+      "options": [
+        "keep",
+        "nearest",
+        "weakest",
+        "most_dangerous"
+      ]
+    },
+    {
+      "head": "gun",
+      "options": [
+        "head_on",
+        "linear",
+        "circular",
+        "guess_factor"
+      ]
+    },
+    {
+      "head": "power",
+      "options": [
+        "hold",
+        "0.5",
+        "1",
+        "1.5",
+        "2",
+        "3"
+      ]
+    }
+  ]
+}
