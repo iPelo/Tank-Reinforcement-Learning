@@ -244,12 +244,17 @@ public class Probe extends AdvancedRobot {
         summary("round_end");
     }
 
-    private void summary(String why) {
+    /**
+     * Prints the S line once, from whichever event comes first. event names that event, not the outcome: in the turn
+     * a round is decided Robocode sends RoundEndedEvent before WinEvent and DeathEvent, so a winner (and a robot whose
+     * death decided the round) reports round_end. The runner's round_ended event has the real placings.
+     */
+    private void summary(String event) {
         if (summaryPrinted) {
             return;
         }
         summaryPrinted = true;
-        out.println(telemetry.summary(getRoundNum(), getTime(), "why=" + why + ";decisions=" + seq + ";skipped="
+        out.println(telemetry.summary(getRoundNum(), getTime(), "event=" + event + ";decisions=" + seq + ";skipped="
                 + skipped + ";max_us=" + maxNanos / 1000 + ";mean_us=" + (seq > 0 ? sumNanos / seq / 1000 : 0)));
     }
 }

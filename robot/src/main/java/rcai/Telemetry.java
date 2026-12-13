@@ -9,7 +9,7 @@ import java.util.Base64;
  * <pre>
  * RCAI1|D|round|time|seq|skipped|spec|obs|actions|logp|value|info   one decision
  * RCAI1|I|round|time|info                                           robot info, at the start of a round
- * RCAI1|S|round|time|info                                           round summary, when the robot dies or wins
+ * RCAI1|S|round|time|info                                           round summary, once, when the robot dies or the round is decided
  * </pre>
  *
  * obs is the observation vector as little-endian float32, base64 encoded, so Python gets exactly the numbers the
